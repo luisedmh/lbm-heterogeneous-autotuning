@@ -1,0 +1,9 @@
+# Librerias propias de OpenLB compiladas por configuracion (openlb/build/<CONFIG>/)
+build/
+
+# Lo que genera compilar y ejecutar cada caso
+*.o
+*.d
+*.so
+tmp/
+cavity2dHetero/cavity2dHetero
