@@ -3,13 +3,12 @@
 #
 # Sirve para dos cosas:
 #   1. Compilar y probar en cualquier maquina, aunque no tenga GPU.
-#   2. Validar el reparto por filas sin GPU: la parte "acelerador" del reparto
-#      se ejecuta con la plataforma CPU_SIMD y la parte "CPU" con CPU_SISD.
-#      Son dos plataformas DISTINTAS de OpenLB dentro del mismo proceso, igual
-#      que GPU_CUDA + CPU_SISD en la configuracion gpu_hetero. Si los
-#      resultados fisicos coinciden con los de un unico bloque, el mecanismo
-#      de reparto (cortar + asignar plataforma + intercambiar fronteras) esta
-#      bien.
+#   2. Validar el reparto por filas sin GPU: los dos bloques (el que en la
+#      configuracion gpu_hetero iria a la GPU y el de la CPU) se calculan con
+#      CPU_SISD. Si la solucion coincide con la de un unico bloque, cortar en
+#      dos bloques + intercambiar la frontera entre ellos funciona.
+#      (Mezclar CPU_SISD y CPU_SIMD en un mismo proceso NO es posible en
+#      OpenLB 1.9: ver el comentario en include/rowSplitMesh2D.h.)
 #
 # Es el equivalente a un config.mk de OpenLB (mismas variables).
 # ==============================================================================
@@ -29,9 +28,10 @@ LDFLAGS :=
 PARALLEL_MODE := OMP
 OMPFLAGS      := -fopenmp
 
-# Plataformas que se compilan dentro del ejecutable. CPU_SISD = CPU "normal",
-# CPU_SIMD = CPU vectorizada (AVX2/AVX-512). Cada bloque usa una de ellas.
-PLATFORMS := CPU_SISD CPU_SIMD
+# Plataformas que se compilan dentro del ejecutable. CPU_SISD = CPU "normal"
+# (un nodo detras de otro, repartidos entre hilos OpenMP). Es la misma que usa
+# la parte de CPU en gpu_hetero.mk.
+PLATFORMS := CPU_SISD
 
 # Nuestro caso de estudio es FP64
 FLOATING_POINT_TYPE := double
