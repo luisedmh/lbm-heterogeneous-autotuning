@@ -22,7 +22,21 @@
  *  Boston, MA  02110-1301, USA.
  */
 
+/*  cavity2dHetero - TFG "lbm-heterogeneous-autotuning"
+ *
+ *  Copia del ejemplo examples/forBeginners/cavity2d de OpenLB 1.9 con UN
+ *  cambio de fondo: la malla (Paso 3) se corta en dos bloques por filas, uno
+ *  para la GPU y otro para la CPU, con la fraccion GPU_ROW_FRACTION
+ *  (ver openlb/include/rowSplitMesh2D.h). La fisica (Pasos 5 a 8) no cambia.
+ *  Al final se imprime una "huella" numerica del resultado (normas L2 de
+ *  velocidad y presion) para comprobar que repartir no altera la solucion.
+ *
+ *  Uso:  ./cavity2dHetero --GPU_ROW_FRACTION 0.66
+ */
+
 #include <olb.h>
+
+#include "rowSplitMesh2D.h"
 
 using namespace olb;
 using namespace olb::names;
@@ -41,8 +55,13 @@ Mesh<MyCase::value_t,MyCase::d> createMesh(MyCase::ParametersD& parameters) {
   IndicatorCuboid2D<T> cuboid(extent, origin);
 
   const T physDeltaX = parameters.get<parameters::PHYS_DELTA_X>();
-  Mesh<T,MyCase::d> mesh(cuboid, physDeltaX, singleton::mpi().getSize());
+  // ORIGINAL: Mesh<T,MyCase::d> mesh(cuboid, physDeltaX, singleton::mpi().getSize());
+  //   -> 1 cuboide (con 1 proceso), HeuristicLoadBalancer, plataforma por defecto.
+  // TFG: 1 o 2 cuboides cortados por filas, cada uno con su plataforma.
+  Mesh<T,MyCase::d> mesh = tfg::createRowSplitMesh<T>(
+    cuboid, physDeltaX, parameters.get<parameters::GPU_ROW_FRACTION>());
   mesh.setOverlap(parameters.get<parameters::OVERLAP>());
+  tfg::printRowSplit(mesh, std::cout);
   return mesh;
 }
 
@@ -170,6 +189,37 @@ void getResults(MyCase& myCase, std::size_t iT)
 }
 
 
+/// TFG: "huella" numerica del resultado final, con todas las cifras.
+/// Norma L2 de la velocidad y de la presion fisicas sobre el fluido
+/// (material 1) y velocidad maxima. Si dos ejecuciones con repartos distintos
+/// dan la misma huella, repartir no ha cambiado la solucion.
+void printChecksum(MyCase& myCase)
+{
+  using T = MyCase::value_t;
+  auto& lattice = myCase.getLattice(NavierStokes{});
+  auto& geometry = myCase.getGeometry();
+  auto& converter = lattice.getUnitConverter();
+
+  // Si hay bloques en la GPU, trae sus datos a la memoria de la CPU
+  lattice.setProcessingContext(ProcessingContext::Evaluation);
+
+  SuperLatticePhysVelocity2D velocity(lattice, converter);
+  SuperLatticePhysPressure2D pressure(lattice, converter);
+  SuperL2Norm2D<T> velocityL2(velocity, geometry, 1);
+  SuperL2Norm2D<T> pressureL2(pressure, geometry, 1);
+  SuperLinfNorm2D<T> velocityMax(velocity, geometry, 1);
+
+  const int noInput[1] {0};
+  T uL2[1] {0}, pL2[1] {0}, uMax[1] {0};
+  velocityL2(uL2, noInput);
+  pressureL2(pL2, noInput);
+  velocityMax(uMax, noInput);
+
+  OstreamManager clout(std::cout, "Checksum");
+  clout << std::setprecision(16)
+        << "u_L2=" << uL2[0] << "; p_L2=" << pL2[0] << "; u_max=" << uMax[0] << std::endl;
+}
+
 /// @brief Execute simulation: set initial values and run time loop
 /// @param myCase The Case instance which keeps the simulation data
 void simulate(MyCase& myCase) {
@@ -190,6 +240,7 @@ void simulate(MyCase& myCase) {
     getResults(myCase, iT);
   }
 
+  printChecksum(myCase);
   myCase.finalize(iTmax);
 }
 
@@ -208,6 +259,10 @@ int main(int argc, char* argv[]) {
     myCaseParameters.set<PHYS_CHAR_DENSITY  >(       1.0);
     myCaseParameters.set<DOMAIN_EXTENT      >({1.0, 1.0});
     myCaseParameters.set<MAX_PHYS_T         >(       30.);
+    // TFG: fraccion de filas para la GPU. 1.0 = todo en un bloque en la
+    // plataforma "acelerador" (como el original). Cambiar al ejecutar con
+    // --GPU_ROW_FRACTION 0.66
+    myCaseParameters.set<GPU_ROW_FRACTION   >(       1.0);
     myCaseParameters["reporter"]["statistics"].set<PHYS_ITER_T>(1.5);
     myCaseParameters["reporter"]["timer"].set<PHYS_ITER_T>(1.5);
   }
