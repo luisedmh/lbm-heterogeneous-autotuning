@@ -13,6 +13,10 @@
 # nvcc en libolbcuda.so (ver $(OLB_ROOT)/default.mixed.mk).
 # ==============================================================================
 
+# Carpeta de instalacion de CUDA, deducida de donde esta nvcc:
+# /usr/local/cuda/bin/nvcc -> CUDA_HOME = /usr/local/cuda
+CUDA_HOME := $(abspath $(dir $(shell command -v nvcc 2>/dev/null))/..)
+
 # Compilador de la parte de CPU: OpenLB 1.9 necesita GCC >= 13
 CXX := $(shell command -v g++-13 >/dev/null 2>&1 && echo g++-13 || echo g++)
 CC  := $(shell command -v gcc-13 >/dev/null 2>&1 && echo gcc-13 || echo gcc)
@@ -23,6 +27,10 @@ CXXFLAGS += -std=c++20
 # al compilar build/olbcuda.cu, y nvcc no entiende -fopenmp. Es exactamente lo
 # que hace la configuracion oficial gpu_hybrid_mixed.mk.
 CXXFLAGS += -fopenmp
+# Nuestro .cpp tambien se compila con g++ y, con GPU_CUDA activado, incluye
+# cabeceras de CUDA (cuda_runtime_api.h). Si CUDA esta en /usr/local/cuda,
+# g++ no las encuentra solo.
+CXXFLAGS += -I$(CUDA_HOME)/include
 
 LDFLAGS :=
 
@@ -40,9 +48,7 @@ CUDA_CXX := nvcc
 # g++ >= 13 de arriba (con el g++ 11 por defecto OpenLB no compila).
 CUDA_CXXFLAGS := -O3 -std=c++20 -ccbin $(CXX)
 
-# Librerias de CUDA (libcudart, libcuda...). Las buscamos junto a nvcc:
-# /usr/local/cuda/bin/nvcc -> /usr/local/cuda/lib64
-CUDA_HOME    := $(abspath $(dir $(shell command -v nvcc 2>/dev/null))/..)
+# Librerias de CUDA (libcudart, libcuda...): en $(CUDA_HOME)/lib64
 CUDA_LDFLAGS := -L$(CUDA_HOME)/lib64
 # libcuda (la del driver) a veces solo existe como libcuda.so.1 en el sistema;
 # la version "stub" de CUDA sirve para enlazar (al ejecutar se usa la real).
