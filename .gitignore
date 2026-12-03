@@ -1,19 +1,22 @@
 # Resultados pesados y regenerables
 *.vtk
 *.bin
+results/run/
 
-# Compilación
+# Compilación (en cualquier carpeta: bin/, build/, objetos)
 *.o
 bin/
 build/
 .make_tmp/
 
+# Entorno de Python
+.venv/
+__pycache__/
+
+# Varios
+*.log
+*.bundle
+
 # Secretos: nunca al repo
 *.key
 *.pem
-
-# Varios
-__pycache__/
-*.log
-results/run/
-.venv/
