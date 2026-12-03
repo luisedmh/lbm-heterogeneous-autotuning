@@ -2,13 +2,13 @@
 
 Esta carpeta lleva la idea del TFG (repartir las filas del dominio entre la GPU y la CPU) a
 [OpenLB 1.9](https://gitlab.com/openlb/release), un motor LBM establecido, **sin modificar ningún
-fichero de OpenLB**. Nuestro código solo usa su API pública y se compila contra una copia de OpenLB
-que esté en disco.
+fichero de OpenLB**. Nuestro código solo usa su API pública y se compila contra el submódulo
+`external/OpenLB` (OpenLB 1.9, commit `339610b`).
 
 ## Estructura
 
 ```
-openlb/
+comparativas/openlb/
 ├── openlb.mk                  # lógica de compilación común (localiza OpenLB, carga CONFIG, core propio)
 ├── config/
 │   ├── cpu.mk                 # solo CPU (CPU_SISD + OpenMP), sirve en cualquier máquina
@@ -35,11 +35,11 @@ varios procesos MPI y una fracción fija.
 
 ## Compilar
 
-Por defecto se espera OpenLB en la carpeta hermana del repositorio (`../openlb-1.9`). Si está en otro
-sitio: `make OLB_ROOT=/ruta/a/openlb-1.9`.
+Por defecto se usa el submódulo `external/OpenLB` (descárgalo una vez con
+`git submodule update --init external/OpenLB`). Para usar otra copia: `make OLB_ROOT=/ruta/a/openlb`.
 
 ```bash
-cd openlb/cavity2dHetero
+cd comparativas/openlb/cavity2dHetero
 make info                    # muestra qué OpenLB, compilador y plataformas se van a usar
 make                         # CONFIG=cpu (por defecto)
 make clean && make CONFIG=gpu_hetero   # CPU + GPU (al cambiar de CONFIG, siempre make clean)

@@ -1,4 +1,4 @@
-# Librerias propias de OpenLB compiladas por configuracion (openlb/build/<CONFIG>/)
+# Librerias propias de OpenLB compiladas por configuracion (build/<CONFIG>/)
 build/
 
 # Lo que genera compilar y ejecutar cada caso

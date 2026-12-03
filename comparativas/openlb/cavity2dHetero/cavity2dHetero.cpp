@@ -27,7 +27,7 @@
  *  Copia del ejemplo examples/forBeginners/cavity2d de OpenLB 1.9 con UN
  *  cambio de fondo: la malla (Paso 3) se corta en dos bloques por filas, uno
  *  para la GPU y otro para la CPU, con la fraccion GPU_ROW_FRACTION
- *  (ver openlb/include/rowSplitMesh2D.h). La fisica (Pasos 5 a 8) no cambia.
+ *  (ver comparativas/openlb/include/rowSplitMesh2D.h). La fisica (Pasos 5 a 8) no cambia.
  *  Al final se imprime una "huella" numerica del resultado (normas L2 de
  *  velocidad y presion) para comprobar que repartir no altera la solucion.
  *
