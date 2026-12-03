@@ -2,33 +2,32 @@
 # Makefile del proyecto de TFG: LBM D2Q9 heterogeneo CPU+GPU
 #
 # Compila y ejecuta cualquiera de los .cu / .cpp de src/gpu/, src/hetero/ y src/cpu/.
-# (Las fases antiguas src/Phase*/ las gestiona el Makefile original.)
-# external/fluidx3d/ NO se compila aqui: son solo los dos ficheros de
-# configuracion que se modificaron en el repo de FluidX3D, que tiene su
-# propio sistema de compilacion (./make.sh) dentro de ~/FluidX3D.
+# Lo que NO se compila aqui (cada parte tiene su propio sistema):
+#   src/fases/            -> make -C src/fases run        (proyecto de verano)
+#   comparativas/openlb/  -> make -C comparativas/openlb/cavity2dHetero
+#   comparativas/fluidx3d/-> ver comparativas/fluidx3d/README.md (FluidX3D usa ./make.sh)
 #
-# IMPORTANTE: se usa con  make -f Makefile.tfg <objetivo>
 # Los binarios van a bin/ y las salidas de cada ejecucion (f_final.bin,
 # f_final_original.bin, rebalanceo_log.csv...) a results/run/, donde tambien
 # se puede ejecutar:  python3 ../../tools/compara_resultados.py
 #
 # Uso:
-#   make -f Makefile.tfg list                        -> lista todos los .cu detectados, numerados
-#   make -f Makefile.tfg build                       -> menu interactivo para elegir uno y compilarlo
-#   make -f Makefile.tfg run                         -> menu interactivo: compila y ejecuta
-#   make -f Makefile.tfg build N=3                   -> compila el nº3 del menu, sin preguntar
-#   make -f Makefile.tfg run   N=3                   -> compila y ejecuta el nº3, sin preguntar
-#   make -f Makefile.tfg run   N=lbm_heterogeneo_auto.cu        -> tambien vale por nombre de archivo
-#   make -f Makefile.tfg run   N=3 PRECISION=fp32               -> igual, pero en precision simple (float)
-#   make -f Makefile.tfg run   N=3 NY=20000                     -> igual, pero cambia NY antes de compilar
+#   make list                        -> lista todos los .cu detectados, numerados
+#   make build                       -> menu interactivo para elegir uno y compilarlo
+#   make run                         -> menu interactivo: compila y ejecuta
+#   make build N=3                   -> compila el nº3 del menu, sin preguntar
+#   make run   N=3                   -> compila y ejecuta el nº3, sin preguntar
+#   make run   N=lbm_heterogeneo_auto.cu        -> tambien vale por nombre de archivo
+#   make run   N=3 PRECISION=fp32               -> igual, pero en precision simple (float)
+#   make run   N=3 NY=20000                     -> igual, pero cambia NY antes de compilar
 #                                                    (tambien vale NX= y STEPS=; nunca
 #                                                    tocan el .cu original, compilan
 #                                                    sobre una copia temporal en .make_tmp/)
-#   make -f Makefile.tfg clean                       -> borra bin/ y los .cu temporales generados
-#   make -f Makefile.tfg info                        -> muestra que archivos y flags detecta
+#   make clean                       -> borra bin/ y los .cu temporales generados
+#   make info                        -> muestra que archivos y flags detecta
 #
 # Ejemplo real (el mismo caso que dio +31% en el TFG):
-#   make -f Makefile.tfg run N=lbm_heterogeneo_auto.cu
+#   make run N=lbm_heterogeneo_auto.cu
 # ==============================================================================
 
 MAKEFILE_NAME := $(lastword $(MAKEFILE_LIST))
@@ -83,7 +82,7 @@ else \
 	done; \
 fi; \
 if [ -z "$$sel" ]; then \
-	echo "Archivo invalido: '$$req'. Usa 'make -f Makefile.tfg list' para ver las opciones." >&2; \
+	echo "Archivo invalido: '$$req'. Usa 'make list' para ver las opciones." >&2; \
 else \
 	echo "$$sel"; \
 fi
@@ -102,7 +101,7 @@ run:
 # Evita que _build/_run se invoquen directamente sin haber resuelto un archivo
 check-src:
 	@if [ -z "$(SRC)" ]; then \
-		echo "Error: usa 'make -f Makefile.tfg build' o 'make -f Makefile.tfg run' (no invoques este target directamente)."; \
+		echo "Error: usa 'make build' o 'make run' (no invoques este target directamente)."; \
 		exit 1; \
 	fi
 
@@ -150,7 +149,7 @@ info:
 	@echo "               INFORMACION DEL PROYECTO"
 	@echo "========================================================="
 	@echo "Carpetas con codigo: $(SRC_DIRS)"
-	@echo "Archivos fuente:     $(NUM_SOURCES) encontrados (make -f Makefile.tfg list para verlos)"
+	@echo "Archivos fuente:     $(NUM_SOURCES) encontrados (make list para verlos)"
 	@echo "nvcc detectado:      $$(command -v $(NVCC) || echo 'NO ENCONTRADO')"
 	@echo "Flags base:          $(NVCCFLAGS)"
 	@echo "Precision actual:    $(if $(PRECISION),$(PRECISION),fp64 (por defecto, pasa PRECISION=fp32 para float))"
