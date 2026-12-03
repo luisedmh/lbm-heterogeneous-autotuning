@@ -1,57 +1,70 @@
-# lbm-heterogeneous-autotuning
+# LBM heterogéneo CPU+GPU con reparto automático
 
-Solver LBM (Lattice Boltzmann) para CFD con reparto dinámico de trabajo entre CPU y GPU.
-Proyecto de verano.
+Trabajo de Fin de Grado. Simulador Lattice Boltzmann (D2Q9, calle de vórtices de Kármán) que reparte
+las filas del dominio entre la GPU (CUDA) y la CPU (OpenMP) según lo que **mide** de cada dispositivo,
+y comparación con dos motores LBM establecidos: FluidX3D y OpenLB.
 
 ![Demostración del Solver LBM 2D](docs/media/gif_readme.gif)
 
-## Motivación
-
-La mayoría de trabajos sobre autotuning en cómputo tipo stencil deciden el reparto CPU/GPU
-(o la precisión numérica) una única vez, al principio de la ejecución. Este proyecto explora
-qué pasa si esa decisión se reajusta **mientras la simulación corre**, usando medidas reales
-de rendimiento en lugar de una configuración fija.
-
-## Estado actual
-
-| Fase | Contenido | Estado |
-|------|-----------|--------|
-| 1 | Solver LBM D2Q9 funcional en CPU Secuencial | Realizado |
-| 2 | Solver LBM D2Q9 funcional en CPU (OpenMP) | Realizado |
-| 3 | Solver LBM D2Q9 funcional en GPU (CUDA) | Realizado |
-| 4 | Solver LBM D2Q9 funcional en CPU (OpenMP) y GPU (CUDA), reparto fijo | Realizado |
-| 5 | Solver 3D funcional en GPU (CUDA) | Realizado |
-| 6 | Bucle de reajuste dinámico del reparto CPU/GPU en tiempo de ejecución | Pendiente |
-| 7 | Precisión adaptativa por zonas (FP16/FP32) | Exploratorio / trabajo futuro |
-
-## Estructura del repositorio
+## Estructura
 
 ```
 .
-├── CLAUDCODE.md
-├── docs
-│   └── makefile_info.md
-├── Makefile
-├── README.md
-├── results
-│   ├── phase1
-│   ├── phase2
-│   └── phase3
-└── src
-    ├── Phase1_Sequential
-    │   └── main.cc
-    ├── Phase2_OpenMP
-    │   └── main.cc
-    └── Phase3_Cuda
-        └── main.cu
+├── Makefile                 compila y ejecuta los solvers de src/gpu y src/hetero  (make run N=...)
+├── src/
+│   ├── gpu/                 solo GPU: versión original (2 kernels) y fusionada
+│   ├── hetero/              CPU+GPU: reparto fijo (v2), dinámico, automático y estático instrumentado
+│   └── fases/               proyecto de verano: de secuencial a CUDA 3D, con su propio Makefile
+├── comparativas/
+│   ├── fluidx3d/            nuestra configuración de FluidX3D para el mismo caso
+│   └── openlb/              nuestro reparto por filas aplicado a OpenLB (sin modificar OpenLB)
+├── external/                código de terceros SIN modificar (submódulos git)
+│   ├── FluidX3D/            FluidX3D, commit 9f3a995
+│   └── OpenLB/              OpenLB 1.9, commit 339610b
+├── scripts/                 benchmark.py (medidas), analyze.py (resumen), dashboard.py (panel web)
+├── tools/                   compara_resultados.py (validación celda a celda)
+├── results/                 medidas guardadas (ver results/README.md)
+└── docs/
+    ├── tfg/                 memoria técnica del trabajo (README_TFG.md) y resultados
+    ├── BENCHMARK.md         cómo se miden los MLUPS de cada dispositivo
+    └── media/
 ```
 
-## Compilar y ejecutar
-
-Requiere `gcc` con soporte OpenMP. `nvcc` es opcional: si no está disponible, el proyecto
-se compila igualmente y solo queda activo el backend de CPU.
+## Puesta en marcha
 
 ```bash
-make            # compila (detecta automáticamente si hay CUDA disponible)
-make run        # compila y ejecuta con parámetros por defecto
-make clean      # limpia binarios y objetos
+git clone --recurse-submodules git@github.com:luisedmh/lbm-heterogeneous-autotuning.git TFG
+cd TFG
+# si ya estaba clonado sin submódulos:
+git submodule update --init
+
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r scripts/requirements.txt
+```
+
+Requisitos: `nvcc` (CUDA) y `g++` con OpenMP para los solvers propios; `g++-13` para OpenLB 1.9; Python 3
+para los scripts.
+
+## Uso rápido
+
+```bash
+make list                                     # solvers disponibles
+make run N=lbm_heterogeneo_auto.cu            # FP64 (por defecto)
+make run N=lbm_gpu_fused.cu PRECISION=fp32    # FP32
+
+python3 scripts/benchmark.py --precision fp64 # barrido de repartos, guarda en results/benchmarks/
+python3 scripts/analyze.py                    # resumen en terminal
+streamlit run scripts/dashboard.py            # panel web
+
+make -C src/fases run                         # fases del proyecto de verano
+```
+
+Comparativas: `comparativas/fluidx3d/README.md` y `comparativas/openlb/README.md`.
+Todas las órdenes del trabajo, en orden: `docs/tfg/Ejecuciones.txt`.
+
+## Documentación
+
+- `docs/tfg/README_TFG.md`: la historia completa del trabajo, etapa por etapa, con su validación.
+- `docs/tfg/RESULTADOS_HETEROGENEOS.md`: resultados numéricos y errores encontrados y corregidos.
+- `docs/BENCHMARK.md`: metodología de medida.
+- `comparativas/openlb/README.md`: cómo se lleva el reparto por filas a OpenLB y su validación.

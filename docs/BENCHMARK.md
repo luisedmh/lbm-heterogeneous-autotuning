@@ -49,7 +49,7 @@ resúmenes: se calculan al vuelo.
 source .venv/bin/activate
 
 # 1) validar (el cilindro por defecto debe seguir dando diferencia ~1e-14 con la referencia)
-make -f Makefile.tfg build N=lbm_heterogeneo_estatico_bench.cu
+make build N=lbm_heterogeneo_estatico_bench.cu
 (cd results/run && ../../bin/lbm_heterogeneo_estatico_bench --ny-gpu 823 --steps 3000 --dump \
    && python3 ../../tools/compara_resultados.py)
 

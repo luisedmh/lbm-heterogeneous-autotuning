@@ -1,11 +1,15 @@
 # LBM D2Q9 heterogéneo CPU+GPU — de comparar con FluidX3D a un reequilibrador dinámico y auto-calibrado
 
-Este directorio recoge, en orden cronológico, cada etapa del trabajo: desde el
+Este documento recoge, en orden cronológico, cada etapa del trabajo: desde el
 código solo-GPU que se comparó con el estándar de la industria (FluidX3D)
 hasta la versión final, que decide por sí misma cómo repartir el trabajo
-entre CPU y GPU. Cada subcarpeta corresponde a un hito con validación propia
+entre CPU y GPU. Cada sección corresponde a un hito con validación propia
 — nada de lo que hay aquí se dio por bueno sin comparar sus resultados,
 celda a celda, contra una referencia ya verificada.
+
+> Las etapas se desarrollaron en carpetas numeradas (`01_FluidX3D_referencia/`
+> ... `05_heterogeneo_auto/`). Hoy ese código está en el repositorio con la
+> estructura de la tabla siguiente; las rutas de este documento son las actuales.
 
 ## Resumen de una frase
 
@@ -16,19 +20,19 @@ reequilibra solo en tiempo real y que decide midiendo — no asumiendo — si
 merece la pena usar la CPU para un problema y una precisión dados,
 consiguiendo entre +24.7% y +31.3% sobre GPU sola en FP64.
 
-## Índice de carpetas
+## Índice de etapas
 
-| Carpeta | Qué contiene | Resultado clave |
-|---|---|---|
-| `01_FluidX3D_referencia/` | Configuración usada de FluidX3D (el "estándar de la industria" con el que se comparó) | Punto de referencia externo |
-| `02_solo_GPU/` | Código LBM propio, solo GPU, versión original y versión fusionada | 7341 MLUPS, +39% sobre FluidX3D en igualdad de condiciones |
-| `03_heterogeneo_v2/` | Primera versión heterogénea CPU+GPU correcta (reparto fijo) | +11% (FP64) sobre GPU sola, con reparto sin optimizar |
-| `04_heterogeneo_dinamico/` | Reequilibrio automático del reparto durante la ejecución | +24.7% (FP64), converge solo sin conocer el óptimo de antemano |
-| `05_heterogeneo_auto/` | Versión final: decide sola si usar CPU+GPU o GPU sola, midiendo | +31.3% (FP64) cuando compensa; se autodesactiva sin penalización cuando no |
+| Etapa (carpeta original) | Dónde está ahora | Qué contiene | Resultado clave |
+|---|---|---|---|
+| 1 (`01_FluidX3D_referencia/`) | `comparativas/fluidx3d/` | Configuración usada de FluidX3D (el "estándar de la industria" con el que se comparó) | Punto de referencia externo |
+| 2 (`02_solo_GPU/`) | `src/gpu/`, `tools/compara_resultados.py` | Código LBM propio, solo GPU, versión original y versión fusionada | 7341 MLUPS, +39% sobre FluidX3D en igualdad de condiciones |
+| 3 (`03_heterogeneo_v2/`) | `src/hetero/lbm_heterogeneo_v2.cu` | Primera versión heterogénea CPU+GPU correcta (reparto fijo) | +11% (FP64) sobre GPU sola, con reparto sin optimizar |
+| 4 (`04_heterogeneo_dinamico/`) | `src/hetero/lbm_heterogeneo_dinamico.cu`, `results/rebalanceo/` | Reequilibrio automático del reparto durante la ejecución | +24.7% (FP64), converge solo sin conocer el óptimo de antemano |
+| 5 (`05_heterogeneo_auto/`) | `src/hetero/lbm_heterogeneo_auto.cu` | Versión final: decide sola si usar CPU+GPU o GPU sola, midiendo | +31.3% (FP64) cuando compensa; se autodesactiva sin penalización cuando no |
 
 ## La historia completa, paso a paso
 
-### 1. El estándar de la industria (`01_FluidX3D_referencia/`)
+### 1. El estándar de la industria (`comparativas/fluidx3d/`)
 
 Antes de afirmar que un código es rápido hace falta algo con qué compararlo.
 Se identificaron dos referencias del campo: **FluidX3D** (probablemente el
@@ -46,12 +50,15 @@ configuración ya corregida y justa.
 - `defines.hpp` — activa D2Q9, desactiva `FP16S` y `BENCHMARK`, activa
   `EQUILIBRIUM_BOUNDARIES` (necesaria para las condiciones de entrada/salida
   del caso de prueba).
-- `setup.cpp` — el caso de prueba usado: una calle de vórtices de Kármán
+- `setup_R44.cpp` — el caso de prueba usado: una calle de vórtices de Kármán
   (flujo detrás de un cilindro), con el tamaño de rejilla (`R=44`) ajustado
   para igualar el número de celdas del código propio, y `lbm.run(3000u)`
   para que el número de pasos también coincida.
+- `setup.cpp` — el mismo caso con la malla exacta del código propio
+  (1000×1000, cilindro de radio 100 en (NX/4, NY/2)). Cómo usar estos
+  ficheros con el submódulo `external/FluidX3D`: `comparativas/fluidx3d/README.md`.
 
-### 2. Solo GPU: la base que ganó a FluidX3D (`02_solo_GPU/`)
+### 2. Solo GPU: la base que ganó a FluidX3D (`src/gpu/`)
 
 El código propio, solo GPU, pasó por una corrección importante antes de que
 el resultado fuera fiable: la primera versión "fusionada" (colisión +
@@ -79,12 +86,12 @@ resultado legítimo y reproducible.
   posterior: sus tres kernels (`collision_only_kernel`, `streaming_only_kernel`,
   `collide_stream_fused_kernel`) se reutilizan sin cambios en las versiones
   GPU-sola de las carpetas siguientes.
-- `compara_resultados.py` — script de validación: compara dos volcados
+- `tools/compara_resultados.py` — script de validación: compara dos volcados
   binarios del estado final de la simulación celda a celda y calcula la
   diferencia máxima y media. Un criterio de `<1e-12` se considera "física y
   numéricamente correcto" (ruido de redondeo, no un bug).
 
-### 3. Primera versión heterogénea correcta (`03_heterogeneo_v2/`)
+### 3. Primera versión heterogénea correcta (`src/hetero/lbm_heterogeneo_v2.cu`)
 
 El código heterogéneo CPU+GPU original de Luis (el que daba el 1.2x inicial)
 tenía dos bugs de fondo, encontrados por revisión de código antes de tocar
@@ -115,7 +122,7 @@ versión corregida.)*
 - `lbm_heterogeneo_v2.cu` — reparto GPU/CPU fijo (`NY_GPU_INIT`, ajustable a
   mano), con halo bidireccional correcto.
 
-### 4. Reequilibrio dinámico (`04_heterogeneo_dinamico/`)
+### 4. Reequilibrio dinámico (`src/hetero/lbm_heterogeneo_dinamico.cu`)
 
 Antes de optimizar el reparto fijo a mano, se midió la CPU y la GPU por
 separado en las dos precisiones, lo que reveló el concepto que dominaría el
@@ -142,11 +149,11 @@ MLUPS frente a 568.8 de GPU sola (+24.7%) en FP64**, validado a `9.381e-15`.
 - `lbm_heterogeneo_dinamico.cu` — reequilibrio dinámico por ventanas, sin
   ninguna decisión automática de si usar la CPU o no (eso llega en el
   siguiente paso).
-- `rebalanceo_log.csv` — registro paso a paso del reparto durante una
+- `results/rebalanceo/2026-09-22_heterogeneo_dinamico.csv` — registro paso a paso del reparto durante una
   ejecución (columnas: paso, `ny_gpu`, tiempo de GPU y CPU por fila). Útil
   para graficar la convergencia.
 
-### 5. Auto-calibración: que el programa decida solo (`05_heterogeneo_auto/`)
+### 5. Auto-calibración: que el programa decida solo (`src/hetero/lbm_heterogeneo_auto.cu`)
 
 La versión final generaliza la idea: en vez de asumir "FP64 sí, FP32 no", el
 programa mide sus propios tiempos (GPU y CPU por fila, overhead fijo) al
@@ -155,7 +162,7 @@ precisión, si compensa repartir o no. Si no compensa, colapsa a GPU sola sin
 pagar ni un microsegundo de coste heterogéneo residual.
 
 Llegar a esta versión llevó varias rondas de depuración real, documentadas
-con detalle en `RESULTADOS_HETEROGENEO.md` (dentro de esta misma carpeta):
+con detalle en `docs/tfg/RESULTADOS_HETEROGENEOS.md`:
 una regresión real del 17% causada por comparar el kernel heterogéneo
 consigo mismo en vez de contra un kernel GPU puro medido aparte; una fórmula
 de decisión con un factor de seguridad matemáticamente roto que hacía
@@ -173,7 +180,7 @@ y por qué el sistema, correctamente, nunca lo activó por error.
   GPU heterogénea y CPU por separado), decisión GPU-sola vs. GPU+CPU con
   comprobación de errores de CUDA, y reequilibrio dinámico del reparto para
   el resto de la simulación si decide usar la CPU.
-- `RESULTADOS_HETEROGENEO.md` — informe con todos los resultados numéricos
+- `docs/tfg/RESULTADOS_HETEROGENEOS.md` — informe con todos los resultados numéricos
   (tablas FP64/FP32, validaciones), la lista completa de bugs encontrados y
   corregidos durante el desarrollo, y la comparación con OpenLB/Calore et
   al./WaLBerla.

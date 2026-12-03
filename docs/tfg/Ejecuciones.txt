@@ -1,22 +1,41 @@
-1. FuidX3D
-./make.sh 0
-./bin/FluidX3D
+Todas las ordenes se lanzan desde la raiz del repositorio.
+Las salidas de 'make run' (f_final.bin, rebalanceo_log.csv...) quedan en results/run/.
+
+1. FluidX3D (ver comparativas/fluidx3d/README.md)
+git submodule update --init external/FluidX3D
+cp comparativas/fluidx3d/defines.hpp comparativas/fluidx3d/setup.cpp external/FluidX3D/src/
+(cd external/FluidX3D && ./make.sh 0)       # compila y ejecuta; despues: ./bin/FluidX3D
 
 2. Solo GPU fusionando kernels
 make run N=lbm_gpu_fused.cu                  # FP64
 make run N=lbm_gpu_fused.cu PRECISION=fp32   # FP32
 
 2. Solo GPU antiguo sin fusionar kernels
-make run N=lbm_gpu_original_con_dump.cu 
+make run N=lbm_gpu_original_con_dump.cu
 
 3. Primera version heterogeneo estático
 make run N=lbm_heterogeneo_v2.cu             # FP64
 
 4. Heterogeneo dinámico
 make run N=lbm_heterogeneo_dinamico.cu       # FP64
-cat 04_heterogeneo_dinamico/rebalanceo_log.csv   # el registro paso a paso del reequilibrio
+cat results/run/rebalanceo_log.csv           # el registro paso a paso del reequilibrio
+                                             # (el de referencia: results/rebalanceo/)
 
 5. Heterogeneo de decisión automática
 make run N=lbm_heterogeneo_auto.cu                              # FP64
 make run N=lbm_heterogeneo_auto.cu PRECISION=fp32                # FP32
 make run N=lbm_heterogeneo_auto.cu PRECISION=fp32 NY=28000        # el caso grande que investigamos
+
+6. Medidas por lado (heterogéneo estático) y panel (ver docs/BENCHMARK.md)
+python3 scripts/benchmark.py --precision fp64
+python3 scripts/analyze.py
+streamlit run scripts/dashboard.py
+
+7. OpenLB con nuestro reparto por filas (ver comparativas/openlb/README.md)
+git submodule update --init external/OpenLB
+cd comparativas/openlb/cavity2dHetero
+make && ./cavity2dHetero --GPU_ROW_FRACTION 0.66                       # solo CPU
+make clean && make CONFIG=gpu_hetero && ./cavity2dHetero --GPU_ROW_FRACTION 0.66   # CPU + GPU
+
+8. Fases del proyecto de verano
+make -C src/fases run
