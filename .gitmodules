@@ -1,3 +1,16 @@
-[submodule "external/FluidX3D-src"]
-	path = external/FluidX3D-src
+# Codigo de terceros, SIN modificar. Se descarga con:
+#     git submodule update --init
+# 'ignore = dirty': compilar dentro de ellos (objetos, librerias, copiar
+# nuestra configuracion de FluidX3D) no ensucia el 'git status' del TFG.
+
+[submodule "external/FluidX3D"]
+	path = external/FluidX3D
 	url = https://github.com/ProjectPhysX/FluidX3D.git
+	ignore = dirty
+
+[submodule "external/OpenLB"]
+	path = external/OpenLB
+	url = https://gitlab.com/openlb/release.git
+	branch = master
+	shallow = true
+	ignore = dirty
