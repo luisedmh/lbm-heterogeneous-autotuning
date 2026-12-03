@@ -5,37 +5,43 @@
 #include <sstream>
 #include <iomanip>
 #include <filesystem>
-#include <omp.h> // <--- NUEVO: Biblioteca estándar de OpenMP
+#include <cstdlib>
+#include <omp.h> // <--- Usamos la librería de OpenMP para el temporizador
 
+// Dimensiones del dominio
 const int NX = 400;
 const int NY = 100;
-const int NUM_STEPS = 8000;
-const int SAVE_EVERY = 100;
+const int NUM_STEPS = 8000; // Número de instancias de tiempo q se van a observar
+const int SAVE_EVERY = 100; // Cada cuanto guardamos archivo como imagen
 
-const double tau = 0.56; 
-const double u_inflow = 0.1;
+// Parámetros físicos
+const double tau = 0.56; // Más cercano a 0.5 = menor viscosidad = más turbulencia
+const double u_inflow = 0.1; // Velocidad de entrada del "viento"
 
-const int cx[9] = {0, 1, 0, -1, 0, 1, -1, -1, 1};
-const int cy[9] = {0, 0, 1, 0, -1, 1, 1, -1, -1};
+// Vectores de dirección D2Q9
+const int cx[9] = {0, 1, 0, -1, 0, 1, -1, -1, 1}; // Velocidades "horizontales" (eje X)
+const int cy[9] = {0, 0, 1, 0, -1, 1, 1, -1, -1}; // Velocidades "verticales" (eje Y)
 const double w[9] = {4.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/9.0, 
-                     1.0/36.0, 1.0/36.0, 1.0/36.0, 1.0/36.0};
-const int noslip[9] = {0, 3, 4, 1, 2, 7, 8, 5, 6}; 
+                     1.0/36.0, 1.0/36.0, 1.0/36.0, 1.0/36.0}; // Pesos geométricos
+const int noslip[9] = {0, 3, 4, 1, 2, 7, 8, 5, 6}; // Direcciones inversas para rebotes
 
+// --- NUESTRA ESTRUCTURA INTUITIVA ---
 struct Cell {
     double f[9];
 };
 
-inline double equilibrium(int i, double rho, double ux, double uy) {
+// Función para calcular el equilibrio de una dirección específica
+inline double equilibrium(int i, double rho, double ux, double uy) { 
     double cu = cx[i] * ux + cy[i] * uy;
     double u2 = ux * ux + uy * uy;
     return w[i] * rho * (1.0 + 3.0 * cu + 4.5 * cu * cu - 1.5 * u2);
 }
 
-// (La función save_vtk se mantiene idéntica para asegurar compatibilidad con ParaView)
 void save_vtk(int step, const std::vector<Cell>& grid, const std::vector<bool>& obstacle) {
     namespace fs = std::filesystem;
-    fs::path out_dir = fs::path(std::getenv("HOME")) / "Documents/Proyectos/Informática/HPC/LMB_Autotuning/results/phase2";
+    fs::path out_dir = fs::path("results") / "phase1";  // relativo a la raiz del repo (make -C src/fases run)
     fs::create_directories(out_dir);
+
     std::stringstream ss;
     ss << "fluid_" << std::setw(4) << std::setfill('0') << step << ".vtk";
     std::ofstream out((out_dir / ss.str()).string());
@@ -81,11 +87,12 @@ void save_vtk(int step, const std::vector<Cell>& grid, const std::vector<bool>& 
 }
 
 int main() {
+    // Rejilla actual y rejilla para el siguiente paso de tiempo
     std::vector<Cell> grid(NX * NY);
     std::vector<Cell> next_grid(NX * NY);
     std::vector<bool> obstacle(NX * NY, false);
 
-    // Obstáculo (Cilindro)
+    // Dibujar el obstáculo (Cilindro)
     int cx_cyl = NX / 4, cy_cyl = NY / 2, r_cyl = NY / 10;
     for (int y = 0; y < NY; ++y) {
         for (int x = 0; x < NX; ++x) {
@@ -95,78 +102,77 @@ int main() {
         }
     }
 
-    // Inicializar al equilibrio
+    // Inicializar todo el fluido en estado de equilibrio básico
     for (int idx = 0; idx < NX * NY; ++idx) {
         for (int i = 0; i < 9; ++i) {
             grid[idx].f[i] = equilibrium(i, 1.0, u_inflow, 0.0);
         }
     }
 
-    std::cout << "Iniciando simulación paralela en CPU..." << std::endl;
-    
-    // --- MEDIDOR DE TIEMPO HPC ---
+    std::cout << "Iniciando simulación secuencial..." << std::endl;
+
+    // --- NUEVO: Capturar tiempo inicial con el reloj de OpenMP ---
     double start_time = omp_get_wtime();
 
     // --- BUCLE PRINCIPAL DE SIMULACIÓN ---
-    for (int step = 0; step <= NUM_STEPS; ++step) {
+    for (int step = 0; step <= NUM_STEPS; ++step) { // Para cada paso
         
-        // PASO 1: COLISIÓN LOCAL PARALELA
-        // collapse(2) fusiona los bucles de 'y' y 'x' en un único bucle gigante de 40,000 iteraciones,
-        // permitiendo que OpenMP reparta el trabajo perfectamente entre tus 12 hilos.
-        #pragma omp parallel for collapse(2) schedule(static)
         for (int y = 0; y < NY; ++y) {
-            for (int x = 0; x < NX; ++x) {
-                int idx = y * NX + x;
-                if (obstacle[idx]) continue;
+            for (int x = 0; x < NX; ++x) { // Para cada celda
+                int idx = y * NX + x; // Posición de la matriz representada en línea
+                
+                if (obstacle[idx]) continue; // Si es sólido, no hay colisión ni flujo dentro
 
-                double rho = 0, ux = 0, uy = 0;
+                // PASO 1: Calcular Macroscópicos (Densidad y Velocidad)
+                double rho = 0;
+                double ux = 0;
+                double uy = 0;
                 for (int i = 0; i < 9; ++i) {
-                    rho += grid[idx].f[i];
+                    rho += grid[idx].f[i];  // Densidad = Sumatorio de particulas en todas las direcciones
                     ux  += grid[idx].f[i] * cx[i];
                     uy  += grid[idx].f[i] * cy[i];
                 }
-                ux /= rho;
+                ux /= rho;  // Velocidad = 1/rho * Sumatorio de las particulas por sus velocidades
                 uy /= rho;
 
+                // PASO 2 Y 3: Colisión y Streaming combinados
                 for (int i = 0; i < 9; ++i) {
+                    double fi = grid[idx].f[i];
                     double feq = equilibrium(i, rho, ux, uy);
-                    grid[idx].f[i] = grid[idx].f[i] - (grid[idx].f[i] - feq) / tau;
-                }
-            }
-        }
+                    
+                    // Ecuación de colisión BGK
+                    double f_post_collision = fi - (fi - feq) / tau; 
 
-        // PASO 2: STREAMING TIPO "PULL" PARALELO
-        #pragma omp parallel for collapse(2) schedule(static)
-        for (int y = 0; y < NY; ++y) {
-            for (int x = 1; x < NX - 1; ++x) {
-                int idx = y * NX + x;
-                if (obstacle[idx]) continue;
+                    // La posicion i de la celda idx a dd se moverá?
+                    int next_x = x + cx[i];
+                    int next_y = y + cy[i];
 
-                for (int i = 0; i < 9; ++i) {
-                    int prev_x = x - cx[i];
-                    int prev_y = y - cy[i];
-                    int prev_idx = prev_y * NX + prev_x;
-
-                    if (prev_y < 0 || prev_y >= NY) {
-                        next_grid[idx].f[i] = grid[idx].f[noslip[i]];
+                    // PASO 4: Control de fronteras (Rebotes)
+                    // Rebote en paredes superior/inferior
+                    if (next_y < 0 || next_y >= NY) {
+                        next_grid[idx].f[noslip[i]] = f_post_collision; // Rebote
                     }
-                    else if (obstacle[prev_idx]) {
-                        next_grid[idx].f[i] = grid[idx].f[noslip[i]];
+                    // Rebote contra el cilindro
+                    else if (obstacle[next_y * NX + next_x]) {
+                        next_grid[idx].f[noslip[i]] = f_post_collision;
                     }
-                    else {
-                        next_grid[idx].f[i] = grid[prev_idx].f[i];
+                    // Movimiento libre normal en el interior del fluido
+                    else if (next_x >= 0 && next_x < NX) {
+                        int next_idx = next_y * NX + next_x;
+                        next_grid[next_idx].f[i] = f_post_collision;
                     }
                 }
             }
         }
 
-        // PASO 3: CONDICIONES DE CONTORNO PARALELAS (Fronteras Izquierda y Derecha)
-        #pragma omp parallel for schedule(static)
+        // CONDICIONES DE CONTORNO DE ENTRADA Y SALIDA
         for (int y = 0; y < NY; ++y) {
+            // Entrada (Izquierda): Forzamos flujo constante constante
             int idx_in = y * NX + 0;
             for (int i = 0; i < 9; ++i) {
                 next_grid[idx_in].f[i] = equilibrium(i, 1.0, u_inflow, 0.0);
             }
+            // Salida (Derecha): Copia amortiguada de la columna anterior
             int idx_out = y * NX + (NX - 1);
             int idx_prev = y * NX + (NX - 2);
             for (int i = 0; i < 9; ++i) {
@@ -174,22 +180,22 @@ int main() {
             }
         }
 
-        // OPTIMIZACIÓN DE ALTO RENDIMIENTO: Pointer Swap
-        // En lugar de hacer 'grid = next_grid' (que copia 2.8 MB de memoria en cada paso),
-        // intercambiamos los punteros internos de los vectores de forma instantánea O(1).
-        std::swap(grid, next_grid);
+        // El futuro se convierte en el presente
+        grid = next_grid;
 
         if (step % SAVE_EVERY == 0) {
             std::cout << "Simulado paso: " << step << " / " << NUM_STEPS << std::endl;
-            // Nota: No paralelizar la escritura en disco; debe ser secuencial para no corromper el archivo.
             save_vtk(step, grid, obstacle);
         }
     }
 
+    // --- NUEVO: Capturar tiempo final con el reloj de OpenMP ---
     double end_time = omp_get_wtime();
+
     std::cout << "=========================================================" << std::endl;
     std::cout << "¡Simulación completada con éxito!" << std::endl;
-    std::cout << "Tiempo de cómputo: " << (end_time - start_time) << " segundos." << std::endl;
+    std::cout << "Tiempo de cómputo secuencial: " << (end_time - start_time) << " segundos." << std::endl;
     std::cout << "=========================================================" << std::endl;
+    
     return 0;
 }

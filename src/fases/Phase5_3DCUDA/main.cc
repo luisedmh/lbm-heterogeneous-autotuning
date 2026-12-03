@@ -215,7 +215,7 @@ int main() {
 // Generador de Archivos VTK 3D para ParaView
 void save_vtk_3d(int step, const std::vector<double>& h_f, const std::vector<bool>& h_obstacle) {
     namespace fs = std::filesystem;
-    fs::path out_dir = fs::path(std::getenv("HOME")) / "Documents/Proyectos/Informática/HPC/LMB_Autotuning/results/phase5_3d";
+    fs::path out_dir = fs::path("results") / "phase5_3d";  // relativo a la raiz del repo (make -C src/fases run)
     fs::create_directories(out_dir);
 
     std::stringstream ss;

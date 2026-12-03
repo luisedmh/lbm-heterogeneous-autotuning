@@ -1,3 +1,31 @@
+# Fases del proyecto de verano (`src/fases/`)
+
+Punto de partida del TFG: el mismo solver LBM D2Q9 escrito paso a paso, de secuencial a CUDA.
+
+| Fase | Carpeta | Qué es |
+|---|---|---|
+| 1 | `Phase1_Sequential/` | CPU secuencial |
+| 2 | `Phase2_OpenMP/` | CPU con OpenMP |
+| 3 | `Phase3_Cuda/` | GPU con CUDA |
+| 4 | `Phase4_OpenMP_CUDA/`, `Phase4_OpenMP_CUDA_2/` | CPU (OpenMP) + GPU (CUDA), reparto fijo |
+| 5 | `Phase5_3DCUDA/` | 3D en GPU |
+
+Uso, desde la raíz del repositorio:
+
+```bash
+make -C src/fases run              # menú para elegir fase, compila y ejecuta
+make -C src/fases run PHASE=2      # sin menú
+make -C src/fases clean PHASE=all
+```
+
+Objetos en `build/fases/`, binarios en `bin/lbm_<Fase>` y ficheros VTK en `results/phaseN/`
+(siempre relativos a la raíz del repositorio).
+
+Lo que sigue es el documento de diseño original de este Makefile (cuando estaba en la raíz del
+repositorio y las fases colgaban directamente de `src/`).
+
+---
+
 # Diseño: Selección de fase en el Makefile
 
 ## Contexto

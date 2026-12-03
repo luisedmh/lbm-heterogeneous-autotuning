@@ -1,16 +1,19 @@
 # ==============================================================================
-# Makefile genérico y dinámico para C++ (OpenMP) y CUDA
-# Organizado por fases: cada subcarpeta directa de src/ es una fase independiente
-# con su propio main() (ej. src/Phase1_Sequential, src/Phase2_OpenMP, ...).
+# Makefile de las FASES del proyecto de verano (punto de partida del TFG)
+# Cada subcarpeta directa de src/fases/ es una fase independiente con su propio
+# main() (ej. src/fases/Phase1_Sequential, src/fases/Phase2_OpenMP, ...).
 #
-# Uso:
-#   make build            -> menú interactivo para elegir fase y compilarla
-#   make run              -> menú interactivo para elegir fase, compilarla y ejecutarla
-#   make clean            -> menú interactivo para elegir fase a limpiar (o "todas")
-#   make build PHASE=1                    -> compila la fase nº1 del menú, sin preguntar
-#   make build PHASE=Phase1_Sequential    -> compila esa fase por nombre, sin preguntar
-#   make clean PHASE=all                  -> limpia build/ y bin/ por completo
-#   make info              -> muestra las fases detectadas (y detalles si pasas PHASE=)
+# Se usa desde la raiz del repositorio con -C (o entrando en src/fases/):
+#   make -C src/fases build            -> menú interactivo para elegir fase y compilarla
+#   make -C src/fases run              -> menú interactivo: compila y ejecuta
+#   make -C src/fases clean            -> menú interactivo para limpiar una fase (o "todas")
+#   make -C src/fases build PHASE=1                    -> la fase nº1 del menú, sin preguntar
+#   make -C src/fases build PHASE=Phase1_Sequential    -> esa fase por nombre, sin preguntar
+#   make -C src/fases clean PHASE=all                  -> limpia todas las fases
+#   make -C src/fases info              -> muestra las fases detectadas
+#
+# Objetos en build/fases/, binarios en bin/ y salidas VTK en results/phaseN/
+# (todo relativo a la raiz del repositorio, se lance make desde donde se lance).
 # ==============================================================================
 
 CXX       := g++
@@ -19,16 +22,14 @@ CXXFLAGS  := -O3 -Wall -Wextra -fopenmp
 NVCCFLAGS := -O3 -Xcompiler -fopenmp
 LDFLAGS   := -fopenmp -lm
 
-# Directorios del proyecto
-SRC_DIR   := src
-BUILD_DIR := build
-BIN_DIR   := bin
-
-# Detectar automáticamente si existe la carpeta 'include' para añadirla
-ifneq ($(wildcard include),)
-    CXXFLAGS  += -Iinclude
-    NVCCFLAGS += -Iinclude
-endif
+# Directorios del proyecto. Rutas absolutas calculadas a partir de donde esta
+# este Makefile, para que funcione igual con 'make -C src/fases' que entrando
+# en la carpeta.
+FASES_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+REPO_ROOT := $(abspath $(FASES_DIR)/../..)
+SRC_DIR   := $(FASES_DIR)
+BUILD_DIR := $(REPO_ROOT)/build/fases
+BIN_DIR   := $(REPO_ROOT)/bin
 
 # Función para buscar archivos de manera recursiva en subcarpetas
 rwildcard = $(foreach d,$(wildcard $1*),$(call rwildcard,$d/,$2)$(filter $(subst *,%,$2),$d))
@@ -40,7 +41,7 @@ HAS_CUDA := $(shell command -v $(NVCC) 2>/dev/null)
 LINKER := $(CXX)
 
 # --- FASES ---
-# Cada subcarpeta directa de src/ es una fase (ej. Phase1_Sequential, Phase2_OpenMP)
+# Cada subcarpeta directa de src/fases/ es una fase (ej. Phase1_Sequential, Phase2_OpenMP)
 PHASE_DIRS  := $(sort $(notdir $(patsubst %/,%,$(wildcard $(SRC_DIR)/*/))))
 NUM_PHASES  := $(words $(PHASE_DIRS))
 
@@ -138,21 +139,21 @@ all: build
 build:
 	@phase=$$($(RESOLVE_PHASE)); \
 	[ -n "$$phase" ] || exit 1; \
-	$(MAKE) --no-print-directory PHASE="$$phase" _build
+	$(MAKE) -f $(FASES_DIR)/Makefile --no-print-directory PHASE="$$phase" _build
 
 run:
 	@phase=$$($(RESOLVE_PHASE)); \
 	[ -n "$$phase" ] || exit 1; \
-	$(MAKE) --no-print-directory PHASE="$$phase" _run
+	$(MAKE) -f $(FASES_DIR)/Makefile --no-print-directory PHASE="$$phase" _run
 
 clean:
 	@phase=$$($(RESOLVE_PHASE_ALL)); \
 	[ -n "$$phase" ] || exit 1; \
 	if [ "$$phase" = "ALL" ]; then \
-		rm -rf $(BUILD_DIR) $(BIN_DIR); \
+		rm -rf $(BUILD_DIR) $(addprefix $(BIN_DIR)/lbm_,$(PHASE_DIRS)); \
 		echo "Limpiadas todas las fases."; \
 	else \
-		$(MAKE) --no-print-directory PHASE="$$phase" _clean; \
+		$(MAKE) -f $(FASES_DIR)/Makefile --no-print-directory PHASE="$$phase" _clean; \
 	fi
 
 # Evita que _build/_run/_clean se invoquen directamente sin haber resuelto una fase
@@ -187,9 +188,10 @@ $(BUILD_DIR)/%.o: $(SRC_DIR)/%.cu
 	@mkdir -p $(dir $@)
 	$(NVCC) $(NVCCFLAGS) -c $< -o $@
 
-# Ejecutar la simulación de la fase seleccionada
+# Ejecutar la simulación de la fase seleccionada desde la raiz del repositorio,
+# para que las salidas caigan en results/phaseN/
 _run: _build
-	./$(TARGET)
+	cd $(REPO_ROOT) && $(TARGET)
 
 # Limpiar archivos de compilación y binario de la fase seleccionada
 _clean: check-phase
